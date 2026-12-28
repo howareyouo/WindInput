@@ -99,6 +99,7 @@ impl Coordinator {
         state.rewind = Some(Rewind {
             snapshot,
             host_text: buffer,
+            temp_english_prefix: String::new(),
             origin: RewindOrigin::Normal, // 前缀夺取抢的是正常码表输入流
         });
         // 历史补全候选（`input.url.history_enabled` 关着时恒空）。候选窗照常显示——
@@ -161,10 +162,10 @@ impl Coordinator {
 
     /// 执行夺取回退：撤销夺取，把快照回放到正常码表输入流并重算候选。
     pub(crate) fn rewind_hijack(&self, state: &mut State) -> KeyAction {
-        let (snapshot, origin) = state
+        let (snapshot, origin, temp_english_prefix) = state
             .rewind
             .take()
-            .map(|r| (r.snapshot, r.origin))
+            .map(|r| (r.snapshot, r.origin, r.temp_english_prefix))
             .unwrap_or_default();
         // 退出当前夺取式模式：URL / z-fallback 的临拼、临英、mix、生僻字。
         // 必须与 `active_hijack_buffer` 枚举的模式一一对应：那边认得、这边漏了，
@@ -200,13 +201,16 @@ impl Coordinator {
                 }
             }
             RewindOrigin::TempEnglish => {
-                // 重进临英而不是把快照塞进码表缓冲：来源是 Shift+U 那条路，用户的上下文
-                // 是「我在打英文」，退格该退回英文缓冲。`temp_english_prefix` 清空——
-                // Shift+字母进入的临英本就没有前缀字符（触发键进入的才有）。
+                // 重进临英而不是把快照塞进码表缓冲：来源是 Shift+U / `@` 那条路，用户的上下文
+                // 是「我在打英文」，退格该退回英文缓冲。前缀原样放回：从触发键进入的临英
+                // 转交出去时前缀仍属于这次输入，丢了 `commit_prefix` 开着的 `/help` 会少一个 `/`。
                 state.active = Some(ModeKind::TempEnglish);
                 state.temp_english_buffer = snapshot;
                 state.temp_english_cursor = state.temp_english_buffer.len();
-                state.temp_english_prefix = String::new();
+                state.temp_english_prefix = temp_english_prefix;
+                state.temp_english_commit_prefix =
+                    self.rt().config.input.temp_english.commit_prefix
+                        && !state.temp_english_prefix.is_empty();
                 self.update_temp_english_candidates(state);
                 self.notify_ui_update(state);
                 let display = state.preedit.clone();

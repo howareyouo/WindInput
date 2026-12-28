@@ -193,6 +193,7 @@ impl Coordinator {
                 state.temp_english_buffer = residual.clone();
                 state.temp_english_cursor = state.temp_english_buffer.len();
                 state.temp_english_prefix = "z".to_string();
+                state.temp_english_commit_prefix = false;
                 "temp English"
             }
             wind_config::BoundAction::Mix(id) => {
@@ -258,6 +259,7 @@ impl Coordinator {
         state.rewind = Some(Rewind {
             snapshot,
             host_text: residual,
+            temp_english_prefix: String::new(),
             origin: RewindOrigin::Normal, // z 夺取抢的是正常码表输入流
         });
         state.input_buffer.clear();
@@ -1171,6 +1173,15 @@ impl Coordinator {
         .insert(ch);
     }
 
+    /// 临英输出文本：开启 `commit_prefix` 且由触发键进入时，在正文前补回只读前缀。
+    pub(crate) fn temp_english_apply_prefix(state: &State, text: String) -> String {
+        if state.temp_english_commit_prefix && !state.temp_english_prefix.is_empty() {
+            format!("{}{}", state.temp_english_prefix, text)
+        } else {
+            text
+        }
+    }
+
     /// 退出临时英文模式并清空状态。
     pub(crate) fn exit_temp_english(&self, state: &mut State) {
         state.active = None;
@@ -1179,6 +1190,7 @@ impl Coordinator {
         state.temp_english_buffer.clear();
         state.temp_english_cursor = 0;
         state.temp_english_prefix.clear();
+        state.temp_english_commit_prefix = false;
         // 档位属于这一次组合：退出临英即复位，否则上一个词按出来的全大写会串到下一个。
         state.english_case_variant = crate::english_candidates::CaseVariant::default();
         state.preedit.clear();
@@ -1346,6 +1358,7 @@ impl Coordinator {
         t: String,
         append_space: bool,
     ) -> KeyAction {
+        let t = Self::temp_english_apply_prefix(state, t);
         let text = if state.full_width {
             to_full_width(&t)
         } else {
@@ -1408,8 +1421,13 @@ impl Coordinator {
             });
             head_word.as_ref()
         };
+        let history_text = Self::temp_english_apply_prefix(state, cand.text.clone());
+        let shown = cand
+            .s2t_override
+            .as_ref()
+            .map(|t| Self::temp_english_apply_prefix(state, t.clone()));
         let Some(freq_cand) = freq_cand else {
-            self.push_commit_history_cand(cand);
+            self.push_commit_history_as(&history_text, shown.as_deref());
             // 纯原文（不是词库词）：英文自动造词的信号（开关与判据都在 `learn_english_raw` 里）。
             self.learn_temp_english_raw(state, &cand.text);
             return;
@@ -1428,8 +1446,8 @@ impl Coordinator {
             Some(ENGLISH_SCHEMA),
             &self.freq_code(&code, freq_cand),
             freq_cand.freq_text(),
-            &cand.text,
-            cand.s2t_override.as_deref(),
+            &history_text,
+            shown.as_deref(),
             freq_cand.source,
         );
     }
@@ -1554,7 +1572,8 @@ impl Coordinator {
                     // 对应英文方案「空格上屏原码」，故同样补空格。
                     let text = state.temp_english_buffer.clone();
                     // 原码类上屏也进上屏历史（转换前形态、不含补的空格，同回车）。
-                    self.push_commit_history(&text);
+                    let history_text = Self::temp_english_apply_prefix(state, text.clone());
+                    self.push_commit_history(&history_text);
                     self.learn_temp_english_raw(state, &text);
                     let sp = self.english_space_enabled_in(state);
                     commit_text(self, state, text, sp)
@@ -1584,12 +1603,18 @@ impl Coordinator {
                 // 回车：上屏原始输入文本（不取候选）；缓冲空时上屏触发键字符（触发键透传）。
                 // 不补空格：回车是终结性动作，与英文方案 `VK_RETURN` 空码分支同口径。
                 let text = if state.temp_english_buffer.is_empty() {
-                    state.temp_english_prefix.clone()
+                    // 开启 `commit_prefix` 时出口会补回前缀，这里传空串避免重复。
+                    if state.temp_english_commit_prefix {
+                        String::new()
+                    } else {
+                        state.temp_english_prefix.clone()
+                    }
                 } else {
                     // 原码类上屏也进上屏历史，记转换前形态（半角，与临英选词出口一致；
                     // 全角由上屏时再转）。空缓冲上屏的是触发键字符，不记。
                     let raw = state.temp_english_buffer.clone();
-                    self.push_commit_history(&raw);
+                    let history_text = Self::temp_english_apply_prefix(state, raw.clone());
+                    self.push_commit_history(&history_text);
                     self.learn_temp_english_raw(state, &raw);
                     raw
                 };
@@ -1723,12 +1748,17 @@ impl Coordinator {
                             PunctEmptyCodePolicy::Clear => String::new(),
                             PunctEmptyCodePolicy::Commit => {
                                 // 顶掉原文：原码类上屏也进上屏历史（转换前形态、不含标点）。
-                                self.push_commit_history(&state.temp_english_buffer);
+                                let history_text = Self::temp_english_apply_prefix(
+                                    state,
+                                    state.temp_english_buffer.clone(),
+                                );
+                                self.push_commit_history(&history_text);
                                 self.learn_temp_english_raw(state, &state.temp_english_buffer);
                                 state.temp_english_buffer.clone()
                             }
                         }
                     };
+                    let base = Self::temp_english_apply_prefix(state, base);
                     let base = if state.full_width {
                         to_full_width(&base)
                     } else {

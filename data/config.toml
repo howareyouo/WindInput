@@ -874,6 +874,12 @@ shift_when_composing = "buffer"
 # 额外的进入键，空 = 只用 Shift+字母。
 trigger_keys = []
 
+# 由触发键进入时，是否把触发键字符（组合区前缀）一并上屏。
+# 关：前缀只作引导（`/` 进入后打 abc 回车得 abc）；开：得 /abc。
+# 只影响触发键进入；Shift+字母与 z 键进入没有前缀。配合 [keys.key_actions] 的
+# `slash = "temp_english"`，输入 / 即自动切英文并保留 /，方便输入 /help 这类命令。
+commit_prefix = false
+
 # 符号与数字是否直接入缓冲（C++ / hello2 / x64），而不是上屏退出或选词。总开关，放行哪些字符由 symbol_chars 决定。
 allow_symbols = false
 

@@ -42,9 +42,14 @@ impl Coordinator {
             RewindOrigin::TempEnglish => state.temp_english_buffer.clone(),
             RewindOrigin::Mix { .. } => state.mix_buffer.clone(),
         };
+        let temp_english_prefix = match origin {
+            RewindOrigin::TempEnglish => state.temp_english_prefix.clone(),
+            RewindOrigin::Normal | RewindOrigin::Mix { .. } => String::new(),
+        };
         state.input_buffer.clear();
         state.temp_english_buffer.clear();
         state.temp_english_prefix.clear();
+        state.temp_english_commit_prefix = false;
         state.temp_english_cursor = 0;
         // 快捷输入的组合态（与 `exit_mix_mode` 清的同一组，`committed_*` 除外——转交闸门
         // 要求它为空）。不走 `exit_mix_mode`：它会把刚要登记的回退一并作废。
@@ -63,6 +68,7 @@ impl Coordinator {
         state.rewind = Some(Rewind {
             snapshot,
             host_text: buffer,
+            temp_english_prefix,
             origin,
         });
         self.update_email_candidates(state);

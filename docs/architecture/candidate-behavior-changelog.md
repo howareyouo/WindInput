@@ -27,6 +27,16 @@
 
 ---
 
+## 2026-12-28 · 临时英文触发键可保留前缀字符上屏（0.137）
+- 合入：待合并；范围：临时英文（`input.temp_english.trigger_keys` / `slash = "temp_english"`）
+- 变化：`input.temp_english.commit_prefix = true` 且经触发键进入临时英文时，回车、空格选词、数字选词、标点顶屏、切换模式上屏均带触发键字符。例：`/` 进入后输入 `help` 回车，前：上屏 `help`（组合区虽显示 `/help`）→ 后：上屏 `/help`。从该状态按 `@` 等转交邮箱/Unicode 模式再退格退回时，前缀也一并保留。
+- 触发条件：需手动开启 `input.temp_english.commit_prefix = true`，且由触发键进入（Shift+字母、z 夺取进入不受影响）
+- 回退旧行为：`input.temp_english.commit_prefix = false`（默认）
+- 钉住的测试：`tests/input_flow.rs::test_temp_english_commit_prefix_*`；`email_mode_tests::rewind_after_email_hijack_restores_temp_english_prefix`
+- 来源：GH#535
+
+---
+
 ## 2026-12-23 · 辅助码可限定 1 位、引导键筛选可任意位置匹配（0.137）
 - 合入：c45fe30f；范围：拼音 / 双拼方案的辅助码
 - 变化：`any_position = true` 时，`uima` 按引导键后敲 `k` 前：筛掉「是吗」→ 后：保留「是吗」（吗 = `km`）；

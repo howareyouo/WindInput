@@ -3399,6 +3399,7 @@ mod exit_clears_rewind_tests {
             st.rewind = Some(crate::pipeline::Rewind {
                 snapshot: "z".into(),
                 host_text: "l".into(),
+                temp_english_prefix: String::new(),
                 origin: crate::pipeline::RewindOrigin::Normal,
             });
             exit(&c, &mut st);

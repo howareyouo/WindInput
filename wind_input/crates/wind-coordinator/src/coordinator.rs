@@ -652,6 +652,8 @@ pub(crate) struct State {
     pub(crate) temp_english_cursor: usize,
     /// 临时英文前缀字符（触发键符号，如 "/"；触发键进入时非空，Shift+字母进入时为空）
     pub(crate) temp_english_prefix: String,
+    /// 本次临英上屏是否把 `temp_english_prefix` 计入正文（`commit_prefix` 开启且由触发键进入）。
+    pub(crate) temp_english_commit_prefix: bool,
     /// 网址模式输入缓冲（原样累积的 URL 文本）
     pub(crate) url_buffer: String,
     /// 网址模式编码区光标（`url_buffer` 内字节偏移）
@@ -2690,6 +2692,7 @@ impl Coordinator {
                 temp_english_buffer: String::new(),
                 temp_english_cursor: 0,
                 temp_english_prefix: String::new(),
+                temp_english_commit_prefix: false,
                 url_buffer: String::new(),
                 email_buffer: String::new(),
                 email_cursor: 0,
@@ -9712,7 +9715,10 @@ impl Coordinator {
             let text = if state.active == Some(ModeKind::TempEnglish)
                 && !state.temp_english_buffer.is_empty()
             {
-                let buf = cased(state.temp_english_buffer.clone());
+                let buf = Self::temp_english_apply_prefix(
+                    state,
+                    cased(state.temp_english_buffer.clone()),
+                );
                 let text = if state.full_width {
                     to_full_width(&buf)
                 } else {

@@ -105,6 +105,7 @@ fn rare_char_plain_click_exits_cleanly() {
         st.rewind = Some(crate::pipeline::Rewind {
             snapshot: "z".into(),
             host_text: "g".into(),
+            temp_english_prefix: String::new(),
             origin: crate::pipeline::RewindOrigin::Normal,
         });
         st.candidates = vec![Candidate {

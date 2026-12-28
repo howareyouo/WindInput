@@ -4150,6 +4150,11 @@ pub struct TempEnglishConfig {
     /// 触发键（符号键进入临时英文模式，类似临时拼音触发键）。默认空（仅 Shift+字母触发）。
     #[serde(default)]
     pub trigger_keys: Vec<String>,
+    /// 由触发键进入时，是否把触发键字符（组合区前缀，如 `/`）一并计入上屏文本。
+    /// 默认关：前缀只作引导，`/` + `abc` 提交 `abc`；开启后提交 `/abc`。
+    /// 只影响绑定到 `temp_english` 的触发键；Shift+字母与 z 夺取没有前缀，不受影响。
+    #[serde(default)]
+    pub commit_prefix: bool,
     /// 允许符号与数字直接入缓冲（`C++` / `hello2` / `x64`）而非触发上屏或选词。
     /// 总开关，放行哪些字符由 [`Self::symbol_chars`] 精确决定。
     #[serde(default)]
@@ -4225,6 +4230,7 @@ impl Default for TempEnglishConfig {
             shift_behavior: "temp_english".to_string(),
             shift_when_composing: default_shift_when_composing(),
             trigger_keys: Vec::new(),
+            commit_prefix: false,
             allow_symbols: false,
             symbol_chars: default_temp_english_symbol_chars(),
             space_as_input: false,

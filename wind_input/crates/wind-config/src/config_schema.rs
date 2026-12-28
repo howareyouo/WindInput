@@ -474,6 +474,7 @@ static REGISTRY: &[ConfigField] = &[
         Enum(&["buffer", "commit_enter"]),
     ),
     f("input.temp_english.trigger_keys", StrList),
+    f("input.temp_english.commit_prefix", Bool),
     f("input.temp_english.allow_symbols", Bool),
     f("input.temp_english.symbol_chars", Str),
     f("input.temp_english.space_as_input", Bool),

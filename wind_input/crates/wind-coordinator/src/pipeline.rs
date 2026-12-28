@@ -65,6 +65,9 @@ pub struct Rewind {
     pub snapshot: String,
     /// 夺取瞬间的模式 buffer（「是否退到边界」判定：当前模式 buffer == 此值即在边界）。
     pub host_text: String,
+    /// 夺取来源是临英时它的只读前缀（`State::temp_english_prefix`，触发键进入才有）。
+    /// 非临英来源为空串；回退到临英时原样放回，否则 `commit_prefix` 开着的 `/help` 退回来会丢 `/`。
+    pub temp_english_prefix: String,
     /// `snapshot` 该回放到哪条输入流。见 [`RewindOrigin`]。
     pub origin: RewindOrigin,
 }

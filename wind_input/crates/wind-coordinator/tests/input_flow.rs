@@ -6658,6 +6658,121 @@ fn test_temp_english_trigger_key_enter_empty_commits_prefix() {
     );
 }
 
+/// `commit_prefix` 开启时，经 `[keys.key_actions] slash = "temp_english"` 进入后
+/// 回车应把 `/` 与正文一起上屏，供 `/help` 这类命令使用。
+#[test]
+fn test_temp_english_commit_prefix_enter_commits_slash() {
+    if !has_schemas() {
+        return;
+    }
+    let mut cfg = config_with("wubi86");
+    cfg.keys
+        .key_actions
+        .insert("slash".into(), "temp_english".into());
+    cfg.input.temp_english.commit_prefix = true;
+    let coord = Coordinator::new_headless(cfg, Some(&data_dir()));
+    coord.handle_key_event(&key_event(0xBF, EVENT_KEY_DOWN)); // /
+    for c in "help".chars() {
+        press_letter(&coord, c);
+    }
+    match coord.handle_key_event(&key_event(0x0D, EVENT_KEY_DOWN)) {
+        KeyAction::InsertText { text, .. } => {
+            assert_eq!(text, "/help", "开启 commit_prefix 后回车应上屏 /help");
+        }
+        other => panic!("回车应上屏 /help，实际: {:?}", other),
+    }
+}
+
+/// 开启 `commit_prefix` 后空缓冲直接回车只补一次前缀，不得变成 `//`。
+#[test]
+fn test_temp_english_commit_prefix_empty_enter_commits_once() {
+    if !has_schemas() {
+        return;
+    }
+    let mut cfg = config_with_english_trigger("wubi86", "slash");
+    cfg.input.temp_english.commit_prefix = true;
+    let coord = Coordinator::new_headless(cfg, Some(&data_dir()));
+    coord.handle_key_event(&key_event(0xBF, EVENT_KEY_DOWN)); // /
+    match coord.handle_key_event(&key_event(0x0D, EVENT_KEY_DOWN)) {
+        KeyAction::InsertText { text, .. } => {
+            assert_eq!(text, "/", "空缓冲回车应只上屏一个 /");
+        }
+        other => panic!("空缓冲回车应上屏 /，实际: {:?}", other),
+    }
+}
+
+/// 开启 `commit_prefix` 后空格选词也应保留 `/` 前缀，且不把前缀带进词频学习。
+#[test]
+fn test_temp_english_commit_prefix_space_commits_candidate() {
+    if !has_schemas() {
+        return;
+    }
+    let mut cfg = config_with_english_trigger("wubi86", "slash");
+    cfg.input.temp_english.commit_prefix = true;
+    let coord = Coordinator::new_headless(cfg, Some(&data_dir()));
+    coord.handle_key_event(&key_event(0xBF, EVENT_KEY_DOWN)); // /
+    for c in "help".chars() {
+        press_letter(&coord, c);
+    }
+    match coord.handle_key_event(&key_event(0x20, EVENT_KEY_DOWN)) {
+        KeyAction::InsertText { text, .. } => {
+            assert_eq!(text, "/help", "空格选词应上屏 /help");
+        }
+        other => panic!("空格选词应上屏 /help，实际: {:?}", other),
+    }
+}
+
+/// `space_as_input` 下输入带空格的参数，回车仍应一起上屏 `/hi there`。
+#[test]
+fn test_temp_english_commit_prefix_space_as_input_enter() {
+    if !has_schemas() {
+        return;
+    }
+    let mut cfg = config_with_english_trigger("wubi86", "slash");
+    cfg.input.temp_english.commit_prefix = true;
+    cfg.input.temp_english.space_as_input = true;
+    let coord = Coordinator::new_headless(cfg, Some(&data_dir()));
+    coord.handle_key_event(&key_event(0xBF, EVENT_KEY_DOWN)); // /
+    for c in "hi".chars() {
+        press_letter(&coord, c);
+    }
+    coord.handle_key_event(&key_event(0x20, EVENT_KEY_DOWN)); // 空格入缓冲
+    for c in "there".chars() {
+        press_letter(&coord, c);
+    }
+    match coord.handle_key_event(&key_event(0x0D, EVENT_KEY_DOWN)) {
+        KeyAction::InsertText { text, .. } => {
+            assert_eq!(text, "/hi there", "回车应上屏带空格的 /hi there");
+        }
+        other => panic!("回车应上屏 /hi there，实际: {:?}", other),
+    }
+}
+
+/// 标点顶屏出口也应保留 `/` 前缀，避免只有回车/空格两条路带前缀。
+#[test]
+fn test_temp_english_commit_prefix_punctuation_keeps_slash() {
+    if !has_schemas() {
+        return;
+    }
+    let mut cfg = config_with_english_trigger("wubi86", "slash");
+    cfg.input.temp_english.commit_prefix = true;
+    let coord = Coordinator::new_headless(cfg, Some(&data_dir()));
+    coord.handle_key_event(&key_event(0xBF, EVENT_KEY_DOWN)); // /
+    for c in "help".chars() {
+        press_letter(&coord, c);
+    }
+    match coord.handle_key_event(&key_event(0xBE, EVENT_KEY_DOWN)) {
+        KeyAction::InsertText { text, .. } => {
+            assert!(
+                text.starts_with("/help"),
+                "标点顶屏应保留 / 前缀，实际: {:?}",
+                text
+            );
+        }
+        other => panic!("标点应顶屏上屏，实际: {:?}", other),
+    }
+}
+
 /// Bug 复现（协调层）：双拼模式下，存储在 "pinyin" 域的用户词应出现在候选中。
 /// 小鹤双拼输入 "dabologe" → 全拼 "daboluoge"，store 中有该用户词，候选应包含「大菠萝哥」。
 #[test]

@@ -183,6 +183,7 @@ impl Coordinator {
             // Shift+字母进入时缓冲已含首字母：光标必须落到其后，否则续打会插到首字母之前。
             state.temp_english_cursor = state.temp_english_buffer.len();
             state.temp_english_prefix = String::new();
+            state.temp_english_commit_prefix = false;
             self.update_temp_english_candidates(state);
             let disp = state.preedit.clone();
             self.notify_ui_update(state);
@@ -219,6 +220,7 @@ impl Coordinator {
             state.temp_english_buffer = ch.to_string();
             state.temp_english_cursor = state.temp_english_buffer.len();
             state.temp_english_prefix = String::new();
+            state.temp_english_commit_prefix = false;
             self.update_temp_english_candidates(state);
             let disp = state.preedit.clone();
             // 上屏使宿主光标前移，新组合起点已变：复位首显，让候选窗等 reflow 后的新坐标
@@ -632,6 +634,9 @@ impl Coordinator {
                 state.temp_english_prefix = keymap::vk_to_prefix_char_with_letters(key_code)
                     .map(|c| c.to_string())
                     .unwrap_or_default();
+                state.temp_english_commit_prefix =
+                    self.rt().config.input.temp_english.commit_prefix
+                        && !state.temp_english_prefix.is_empty();
                 self.update_temp_english_candidates(state);
                 let display = state.preedit.clone();
                 self.notify_ui_update(state);
@@ -997,6 +1002,7 @@ impl Coordinator {
         state.temp_english_buffer.clear();
         state.temp_english_cursor = 0;
         state.temp_english_prefix.clear();
+        state.temp_english_commit_prefix = false;
         state.temp_pinyin_buffer.clear();
         state.temp_pinyin_cursor = 0;
         state.temp_pinyin_prefix.clear();

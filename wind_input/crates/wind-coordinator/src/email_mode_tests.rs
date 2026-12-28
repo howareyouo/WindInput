@@ -721,6 +721,30 @@ fn backspace_at_boundary_returns_to_temp_english_not_code_buffer() {
     assert_eq!(composition(&act).as_deref(), Some("Ab"));
 }
 
+/// `commit_prefix` 下由触发键进入临英，按 `@` 夺取邮箱模式后退格回退，前缀要跟着回来，
+/// 否则 `/help` 这类命令在途中切一次模式就丢了 `/`。
+#[test]
+fn rewind_after_email_hijack_restores_temp_english_prefix() {
+    let mut cfg = email_cfg();
+    cfg.input.temp_english.trigger_keys = vec!["slash".into()];
+    cfg.input.temp_english.commit_prefix = true;
+    let (c, _s) = coord_with("te_prefix_rewind", cfg);
+    press(&c, wind_keys::keymap::VK_SLASH);
+    for ch in "help".chars() {
+        press_letter(&c, ch);
+    }
+    press_at(&c);
+    assert_eq!(c.debug_active_mode(), Some("email"), "前提：@ 应夺取进邮箱");
+    let act = press(&c, wind_keys::keymap::VK_BACK);
+    assert_eq!(
+        composition(&act).as_deref(),
+        Some("/help"),
+        "回退到临英应还原 / 前缀，实际 {act:?}"
+    );
+    let act = press(&c, wind_keys::keymap::VK_RETURN);
+    assert_eq!(committed(&act).as_deref(), Some("/help"));
+}
+
 #[test]
 fn temp_english_at_sign_is_untouched_when_email_disabled() {
     let (c, _s) = coord_with("te_off", Config::default());
