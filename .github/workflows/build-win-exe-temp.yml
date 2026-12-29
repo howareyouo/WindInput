@@ -1,0 +1,65 @@
+name: Build Windows Core EXE (Temp)
+on:
+  push:
+    branches: [ci/win-exe-commit-english]
+  workflow_dispatch: {}
+
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: wind_input
+      - uses: actions/cache@v6
+        id: data-cache
+        with:
+          path: build_dev/data
+          key: build-dev-data-${{ github.sha }}
+          restore-keys: |
+            build-dev-data-
+      - name: 生成测试词库 build_dev/data
+        if: steps.data-cache.outputs.cache-hit != 'true'
+        shell: bash
+        env:
+          WIND_BUILD_LOCAL: "1"
+        run: ./scripts/dev.sh gd
+      - name: Run wind-config unit tests
+        run: cargo test --manifest-path wind_input/Cargo.toml -p wind-config --lib
+      - name: Run commit_and_english unit tests
+        run: cargo test --manifest-path wind_input/Cargo.toml -p wind-coordinator --lib commit_en_tests
+      - name: Run commit_and_english integration tests
+        run: cargo test --manifest-path wind_input/Cargo.toml -p wind-coordinator --test it commit_and_english -- --nocapture
+      - name: Build wind_input.exe (release)
+        run: cargo build --release --manifest-path wind_input/Cargo.toml -p wind_service --bin wind_input
+      - name: Build wind_tsf.dll (MSVC x64 + x86)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $outdir = "$PWD\build\tsf-out"
+          New-Item -ItemType Directory -Path $outdir -Force | Out-Null
+          foreach ($a in @(@{ A = "x64"; Final = "wind_tsf.dll" }, @{ A = "Win32"; Final = "wind_tsf_x86.dll" })) {
+            $bin = "$PWD\build\tsf-cmake-$($a.A)"
+            cmake -S wind_tsf -B $bin -G "Visual Studio 17 2022" -A $a.A `
+              "-DWIND_DEV_VARIANT=OFF" "-DAPP_VERSION_STR=0.0.0-ci" `
+              "-DAPP_VERSION_MAJOR=0" "-DAPP_VERSION_MINOR=0" "-DAPP_VERSION_PATCH=0" `
+              "-DWIND_TSF_OUTPUT_DIR=$outdir"
+            if ($LASTEXITCODE -ne 0) { throw "CMake configure failed: $($a.A)" }
+            cmake --build $bin --config Release
+            if ($LASTEXITCODE -ne 0) { throw "CMake build failed: $($a.A)" }
+            if ($a.Final -ne "wind_tsf.dll") {
+              Move-Item "$outdir\wind_tsf.dll" "$outdir\$($a.Final)" -Force
+            }
+          }
+          Get-ChildItem $outdir
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wind_input-exe
+          path: |
+            wind_input/target/release/wind_input.exe
+            build/tsf-out/wind_tsf.dll
+            build/tsf-out/wind_tsf_x86.dll
+          if-no-files-found: error
+          retention-days: 7
